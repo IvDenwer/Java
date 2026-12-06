@@ -1,0 +1,16 @@
+# Сборка Maven
+target/
+medicineapp/target/
+
+# Локальные базы данных SQLite
+*.db
+
+# Архивы и настройки IDE
+*.rar
+.vscode/
+.idea/
+*.iml
+
+# Скомпилированные файлы Java
+*.class
+*.log
