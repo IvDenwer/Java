@@ -1,24 +1,58 @@
 package com.pharmacy.db;
 
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 
+// Подключение к SQLite и создание схемы БД.
+// Путь к файлу БД можно переопределить системным свойством
+// -Dpharmacy.db.url=jdbc:sqlite:/path/to/file.db
 public class DatabaseManager {
-    // Файл pharmacy.db будет создан в корне проекта
-    private static final String URL = "jdbc:sqlite:pharmacy.db";
+    private static final String DEFAULT_URL = buildDefaultUrl();
+    private static volatile boolean initialized;
+
+    static {
+        try {
+            Class.forName("org.sqlite.JDBC");
+        } catch (ClassNotFoundException e) {
+            throw new ExceptionInInitializerError("SQLite JDBC driver is not found: " + e.getMessage());
+        }
+    }
+
+    private DatabaseManager() {
+    }
+
+    private static String buildDefaultUrl() {
+        String catalinaBase = System.getProperty("catalina.base");
+        if (catalinaBase != null && !catalinaBase.isBlank()) {
+            String path = Path.of(catalinaBase, "pharmacy.db").toAbsolutePath().toString().replace('\\', '/');
+            return "jdbc:sqlite:" + path;
+        }
+        // Вне Tomcat (mvn jetty:run, консольный запуск) файл создаётся в корне проекта
+        return "jdbc:sqlite:pharmacy.db";
+    }
+
+    public static String getUrl() {
+        return System.getProperty("pharmacy.db.url", DEFAULT_URL);
+    }
 
     public static Connection getConnection() throws SQLException {
-        Connection conn = DriverManager.getConnection(URL);
-        // Включаем поддержку внешних ключей (иначе CASCADE не работает)
+        Connection conn = DriverManager.getConnection(getUrl());
         try (Statement st = conn.createStatement()) {
+            // Включаем поддержку внешних ключей (иначе CASCADE не работает)
             st.execute("PRAGMA foreign_keys = ON;");
+            st.execute("PRAGMA busy_timeout = 5000;");
         }
         return conn;
     }
 
-    public static void initDatabase() {
+    public static synchronized void initDatabase() {
+        if (initialized) {
+            return;
+        }
+
         String[] schema = {
             "CREATE TABLE IF NOT EXISTS customers (" +
             "  id INTEGER PRIMARY KEY AUTOINCREMENT," +
@@ -66,9 +100,10 @@ public class DatabaseManager {
             for (String sql : schema) {
                 stmt.execute(sql);
             }
-            System.out.println("SQLite база данных успешно инициализирована.");
+            initialized = true;
+            System.out.println("SQLite база данных успешно инициализирована: " + getUrl());
         } catch (SQLException e) {
-            throw new RuntimeException("Ошибка инициализации БД", e);
+            throw new IllegalStateException("Ошибка инициализации БД: " + getUrl(), e);
         }
     }
 }

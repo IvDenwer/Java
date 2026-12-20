@@ -2,6 +2,7 @@ package com.pharmacy.repository;
 
 import com.pharmacy.db.DatabaseManager;
 import com.pharmacy.model.Order;
+import com.pharmacy.model.OrderStatus;
 import java.sql.*;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -15,7 +16,7 @@ public class OrderRepository {
         try (Connection conn = DatabaseManager.getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             stmt.setLong(1, order.getCustomerId());
-            stmt.setString(2, order.getStatus());
+            stmt.setString(2, order.getStatus().name());
             stmt.setDouble(3, order.getTotalAmount());
             stmt.setString(4, order.getDeliveryAddress());
             stmt.setString(5, order.getCreatedAt().format(FMT));
@@ -65,7 +66,7 @@ public class OrderRepository {
         try (Connection conn = DatabaseManager.getConnection()) {
             try (PreparedStatement stmt = conn.prepareStatement(sql)) {
                 stmt.setLong(1, updated.getCustomerId());
-                stmt.setString(2, updated.getStatus());
+                stmt.setString(2, updated.getStatus().name());
                 stmt.setDouble(3, updated.getTotalAmount());
                 stmt.setString(4, updated.getDeliveryAddress());
                 stmt.setLong(5, id);
@@ -92,6 +93,22 @@ public class OrderRepository {
         try (Connection conn = DatabaseManager.getConnection();
              PreparedStatement stmt = conn.prepareStatement("SELECT * FROM orders WHERE customer_id=?")) {
             stmt.setLong(1, customerId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    Order o = map(rs);
+                    o.setProductIds(loadOrderProducts(conn, o.getId()));
+                    list.add(o);
+                }
+            }
+        } catch (SQLException e) { throw new RuntimeException(e); }
+        return list;
+    }
+
+    public List<Order> findByStatus(OrderStatus status) {
+        List<Order> list = new ArrayList<>();
+        try (Connection conn = DatabaseManager.getConnection();
+             PreparedStatement stmt = conn.prepareStatement("SELECT * FROM orders WHERE status=?")) {
+            stmt.setString(1, status.name());
             try (ResultSet rs = stmt.executeQuery()) {
                 while (rs.next()) {
                     Order o = map(rs);
@@ -137,7 +154,7 @@ public class OrderRepository {
         Order o = new Order();
         o.setId(rs.getLong("id"));
         o.setCustomerId(rs.getLong("customer_id"));
-        o.setStatus(rs.getString("status"));
+        o.setStatus(OrderStatus.valueOf(rs.getString("status")));
         o.setTotalAmount(rs.getDouble("total_amount"));
         o.setDeliveryAddress(rs.getString("delivery_address"));
         o.setCreatedAt(LocalDateTime.parse(rs.getString("created_at"), FMT));

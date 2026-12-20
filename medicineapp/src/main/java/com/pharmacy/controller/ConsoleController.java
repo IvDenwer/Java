@@ -37,7 +37,7 @@ public class ConsoleController {
         // 2. Инициализация бизнес-сервисов
         CustomerService customerService = new CustomerService(customerRepo);
         SupplierService supplierService = new SupplierService(supplierRepo);
-        ProductService productService = new ProductService(productRepo);
+        ProductService productService = new ProductService(productRepo, supplierRepo);
         OrderService orderService = new OrderService(orderRepo, productRepo, customerRepo);
 
         // 3. Регистрация CLI-компонентов из пакета service
